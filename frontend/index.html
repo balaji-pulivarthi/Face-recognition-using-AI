@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Face Recognition System</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/css/styles.css">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="app-shell">
+    
+    <header class="topbar">
+        <div class="brand">
+            <i data-lucide="scan-face"></i>
+            <span>AI Face Recognition</span>
+        </div>
+        <div class="user-control">
+            <div class="debug-toggle-container">
+                <span class="debug-label">Debug Mode</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="debugModeToggle" onchange="toggleDebugMode()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <div class="tabs-header">
+            <button class="tab-btn active" onclick="switchTab('enrollment', event)">
+                <i data-lucide="user-plus" width="18" height="18"></i>
+                Student Enrollment
+            </button>
+            <button class="tab-btn" onclick="switchTab('dashboard', event)">
+                <i data-lucide="layout-dashboard" width="18" height="18"></i>
+                Lecturer Dashboard
+            </button>
+        </div>
+
+        <!-- Student Enrollment -->
+        <div id="enrollment" class="tab-pane active">
+            <div class="card">
+                <h3 class="card-title">Enroll Facial Data</h3>
+                <p class="card-desc">Register your identity to be automatically marked present in classes.</p>
+                
+                <form id="enrollForm">
+                    <div class="form-grid two-cols">
+                        <div class="form-group">
+                            <label for="name">Full Name</label>
+                            <input type="text" id="name" placeholder="E.g. Jane Doe" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="roll_number">Roll Number</label>
+                            <input type="text" id="roll_number" placeholder="E.g. CS20B101" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="branch">Branch</label>
+                            <select id="branch" required>
+                                <option value="" disabled selected>Select Branch</option>
+                                <option value="Computer Science">Computer Science</option>
+                                <option value="Information Technology">Information Technology</option>
+                                <option value="Electronics & Communication">Electronics & Communication</option>
+                                <option value="Electrical Engineering">Electrical Engineering</option>
+                                <option value="Mechanical Engineering">Mechanical Engineering</option>
+                                <option value="Civil Engineering">Civil Engineering</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="academic_year">Academic Year</label>
+                            <select id="academic_year" required>
+                                <option value="" disabled selected>Select Year</option>
+                                <option value="1">1st Year</option>
+                                <option value="2">2nd Year</option>
+                                <option value="3">3rd Year</option>
+                                <option value="4">4th Year</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="button" class="btn" onclick="startCamera()" id="startCameraBtn">
+                        <div class="spinner"></div>
+                        <span class="btn-text">Start Camera & Capture</span>
+                        <i data-lucide="video" width="18" height="18" class="btn-icon"></i>
+                    </button>
+                </form>
+
+                <!-- Debug Enrollment Section -->
+                <div id="debugEnrollSection" class="hidden">
+                    <div style="margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--border-color);">
+                        <div class="flex-between" style="margin-bottom: 1.5rem;">
+                            <h4 style="font-size: 1rem; font-weight: 600;">Debug: Image Upload</h4>
+                            <span class="badge">Development Only</span>
+                        </div>
+                        <label class="file-upload" for="debugImages">
+                            <div class="file-upload-content" id="debugUploadArea">
+                                <i data-lucide="image-plus" width="32" height="32"></i>
+                                <p>Select multiple images of the student</p>
+                                <span class="fake-btn">Upload Images (JPG, PNG)</span>
+                            </div>
+                            <input type="file" id="debugImages" accept="image/jpeg, image/png" multiple onchange="updateDebugFileNames()">
+                        </label>
+                        <button type="button" class="btn mt-4" style="margin-top: 1.5rem;" onclick="uploadDebugEnrollment()" id="debugEnrollBtn">
+                            <div class="spinner"></div>
+                            <span class="btn-text">Register with Images</span>
+                            <i data-lucide="user-plus" width="18" height="18" class="btn-icon"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="cameraSection" class="camera-container">
+                    <video id="webcam" autoplay playsinline></video>
+                    <div class="camera-overlay">
+                        <div id="instructions">Look straight into the camera...</div>
+                        <button type="button" class="btn btn-outline" style="color: white; border-color: rgba(255,255,255,0.3)" onclick="captureFrames()" id="captureBtn">
+                            <div class="spinner"></div>
+                            <span class="btn-text">Begin Capture (20s)</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="enrollStateContainer" class="hidden skeleton-container">
+                    <div class="skeleton-text"></div>
+                    <div class="skeleton-text"></div>
+                    <div class="skeleton-text"></div>
+                </div>
+
+                <div id="enrollResult" class="hidden alert"></div>
+            </div>
+        </div>
+
+        <!-- Lecturer Dashboard -->
+        <div id="dashboard" class="tab-pane">
+            <div class="card">
+                <h3 class="card-title">Process Class Media</h3>
+                <p class="card-desc">Upload an image or video to recognize enrolled faces and extract attendance records.</p>
+                
+                <form id="uploadForm">
+                    <div class="form-grid two-cols">
+                        <div class="form-group">
+                            <label for="dash_branch">Target Branch</label>
+                            <select id="dash_branch">
+                                <option value="" selected>All Branches</option>
+                                <option value="Computer Science">Computer Science</option>
+                                <option value="Information Technology">Information Technology</option>
+                                <option value="Electronics & Communication">Electronics & Communication</option>
+                                <option value="Electrical Engineering">Electrical Engineering</option>
+                                <option value="Mechanical Engineering">Mechanical Engineering</option>
+                                <option value="Civil Engineering">Civil Engineering</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="dash_academic_year">Target Academic Year</label>
+                            <select id="dash_academic_year">
+                                <option value="" selected>All Years</option>
+                                <option value="1">1st Year</option>
+                                <option value="2">2nd Year</option>
+                                <option value="3">3rd Year</option>
+                                <option value="4">4th Year</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <label class="file-upload" for="classMedia">
+                            <div class="file-upload-content" id="uploadContentArea">
+                                <i data-lucide="upload-cloud" width="32" height="32"></i>
+                                <p>Click to upload or drag and drop</p>
+                                <span class="fake-btn">Select Media (JPG, PNG, MP4)</span>
+                            </div>
+                            <input type="file" id="classMedia" accept="image/jpeg, image/png, video/mp4" onchange="updateFileName()" required multiple>
+                        </label>
+                    </div>
+                    <button type="button" class="btn" onclick="uploadMedia()" id="processBtn">
+                        <div class="spinner"></div>
+                        <span class="btn-text">Process Attendance</span>
+                        <i data-lucide="cpu" width="18" height="18" class="btn-icon"></i>
+                    </button>
+                </form>
+
+                <div id="dashboardStateContainer" class="hidden skeleton-container">
+                    <div class="skeleton-text"></div>
+                    <div class="skeleton-text"></div>
+                    <div class="skeleton-text"></div>
+                </div>
+
+                <div id="uploadResult" class="hidden alert"></div>
+                
+                <div id="verificationSection" class="hidden">
+                    <h4 style="margin-top:2rem; margin-bottom:1rem; font-weight:600;">Verify Attendance</h4>
+                    
+                    <div class="annotation-preview">
+                        <img id="annotatedPreview" src="" alt="Annotated Attendance Image" style="width: 100%; border-radius: 8px; margin-bottom: 1.5rem; display: none; border: 1px solid var(--border-color);">
+                    </div>
+
+                    <div id="accuracyStats" class="hidden accuracy-card">
+                        <div class="accuracy-value" id="accuracyValue">0%</div>
+                        <div class="accuracy-label">
+                            <span class="accuracy-title">Recognition Accuracy</span>
+                            <span class="accuracy-desc">Mean confidence score of detected individuals</span>
+                        </div>
+                    </div>
+
+                    <div id="verificationList" class="verification-list">
+                        <!-- Dynamic items -->
+                    </div>
+                    <div class="verification-actions">
+                        <button type="button" class="btn" onclick="confirmAttendance()" id="confirmBtn">
+                            <div class="spinner"></div>
+                            <span class="btn-text">Confirm & Mark Attendance</span>
+                            <i data-lucide="check-circle" width="18" height="18" class="btn-icon"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <a id="downloadBtn" href="#" class="btn btn-outline hidden mt-4" style="margin-top: 1rem;">
+                    <i data-lucide="download" width="18" height="18"></i>
+                    Download Attendance CSV
+                </a>
+            </div>
+        </div>
+    </main>
+
+    <script src="/js/main.js"></script>
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // UI Helpers
+        function switchTab(tabId, event) {
+            document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(tabId).classList.add('active');
+            
+            if (event) {
+                event.currentTarget.classList.add('active');
+            } else {
+                // If called programmatically without event
+                const buttons = document.querySelectorAll('.tab-btn');
+                if (tabId === 'enrollment') buttons[0].classList.add('active');
+                if (tabId === 'dashboard') buttons[1].classList.add('active');
+            }
+        }
+
+        function updateFileName() {
+            const input = document.getElementById('classMedia');
+            const display = document.getElementById('uploadContentArea');
+            if (input.files && input.files.length > 0) {
+                const count = input.files.length;
+                const displayText = count === 1 ? input.files[0].name : `${count} files selected`;
+                display.innerHTML = `
+                    <i data-lucide="file-check-2" width="32" height="32" style="color: var(--success)"></i>
+                    <p style="color: var(--text-main); font-weight: 500">${displayText}</p>
+                    <span class="fake-btn" style="color: var(--text-muted)">Click to change</span>
+                `;
+                lucide.createIcons();
+            }
+        }
+    </script>
+</body>
+</html>

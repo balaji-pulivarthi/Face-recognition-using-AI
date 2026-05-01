@@ -1,0 +1,153 @@
+\documentclass[tikz, border=8pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, calc, backgrounds}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Latex,
+  line width=0.9pt,
+  node distance=9mm and 9mm,
+  input/.style={
+    draw,
+    rounded corners=3pt,
+    fill=blue!8,
+    minimum width=30mm,
+    minimum height=10mm,
+    align=center,
+    inner sep=4pt
+  },
+  process/.style={
+    draw,
+    rounded corners=3pt,
+    fill=orange!12,
+    minimum width=33mm,
+    minimum height=10mm,
+    align=center,
+    inner sep=4pt
+  },
+  model/.style={
+    draw,
+    rounded corners=3pt,
+    fill=green!12,
+    minimum width=36mm,
+    minimum height=10mm,
+    align=center,
+    inner sep=4pt
+  },
+  decision/.style={
+    draw,
+    rounded corners=3pt,
+    fill=purple!10,
+    minimum width=38mm,
+    minimum height=10mm,
+    align=center,
+    inner sep=4pt
+  },
+  storage/.style={
+    draw,
+    rounded corners=3pt,
+    fill=gray!14,
+    minimum width=34mm,
+    minimum height=11mm,
+    align=center,
+    inner sep=4pt
+  },
+  note/.style={
+    draw,
+    dashed,
+    rounded corners=2pt,
+    fill=yellow!12,
+    align=left,
+    inner sep=3pt,
+    font=\scriptsize
+  },
+  group/.style={
+    draw,
+    rounded corners=5pt,
+    dashed,
+    inner sep=6pt
+  },
+  flow/.style={->},
+  aux/.style={->, dashed}
+]
+
+% Left-side inputs
+\node[input] (user1) at (0, 2.8) {Enrollment UI\\webcam or debug images};
+\node[input] (user2) at (0, -2.8) {Attendance UI\\image / video};
+
+% Ingestion and service layer
+\node[process, right=of user1] (api1) {Flask endpoint\\\texttt{/api/enroll}};
+\node[process, right=of user2] (api2) {Flask endpoint\\\texttt{/api/attendance}};
+
+\node[process, right=of api1] (prep1) {Frame ingestion\\base64 decode or\\uploaded image decode};
+\node[process, right=of api2] (prep2) {Media preprocessing\\image read or\\video frame extraction};
+
+% Shared AI pipeline
+\node[model, right=33mm of $(prep1)!0.5!(prep2)$, yshift=20mm] (det) {YOLOv11 face detector\\multi-face bounding boxes};
+\node[model, below=7mm of det] (seg) {MobileSAM face isolation\\foreground mask + crop};
+\node[model, below=7mm of seg] (emb) {ArcFace recognizer\\alignment + normalized embedding};
+\node[group, fit=(det) (seg) (emb), label={[font=\bfseries]north:Shared AI Inference Pipeline}] (pipe) {};
+
+% Enrollment branch
+\node[decision, right=25mm of det] (sel) {Primary-face selection\\area + center +\\reference similarity};
+\node[decision, below=7mm of sel] (avg) {Embedding fusion\\frame-wise averaging +\\L2 normalization};
+
+% Attendance branch
+\node[decision, right=25mm of emb] (match) {Similarity matrix\\detected embeddings vs\\enrolled embeddings};
+\node[decision, below=7mm of match] (assign) {Identity resolution\\Hungarian assignment +\\soft/global persistence};
+\node[decision, below=7mm of assign] (annot) {Result synthesis\\annotated best frame +\\present/absent list};
+\node[process, left=20mm of annot] (verify) {Human-in-the-loop\\manual verification\\and confirmation};
+
+% Storage and outputs
+\node[storage, right=25mm of sel] (studentsdb) {SQLite \texttt{students}\\metadata + backend tag};
+\node[storage, below=7mm of studentsdb] (embstore) {Embedding store\\\texttt{data/embeddings/*.npy}};
+\node[storage, below=16mm of embstore] (logsdb) {SQLite \texttt{attendance\_logs}};
+\node[storage, below=7mm of logsdb] (csvout) {CSV attendance report\\downloadable artifact};
+
+% External model resources
+\node[storage, above=14mm of pipe] (weights) {Pretrained model assets\\YOLOv11-face, MobileSAM,\\InsightFace \texttt{buffalo\_l}};
+
+% Privacy notes
+\node[note, below=10mm of prep2] (privacy1) {Temporary media files are deleted\\after frame extraction for privacy.};
+\node[note, right=4mm of embstore] (privacy2) {System stores embeddings, not raw\\face images, for long-term identity data.};
+
+% Group boxes for branches
+\node[group, fit=(user1) (api1) (prep1) (sel) (avg), label={[font=\bfseries]north west:Enrollment Path}] {};
+\node[group, fit=(user2) (api2) (prep2) (match) (assign) (annot) (verify), label={[font=\bfseries]south west:Attendance Path}] {};
+\node[group, fit=(studentsdb) (embstore) (logsdb) (csvout), label={[font=\bfseries]north:Persistent Storage and Reports}] {};
+
+% Main flows
+\draw[flow] (user1) -- (api1);
+\draw[flow] (api1) -- (prep1);
+\draw[flow] (prep1.east) -- ++(7mm,0) |- (det.west);
+\draw[flow] (det) -- (seg);
+\draw[flow] (seg) -- (emb);
+\draw[flow] (emb.east) -- ++(8mm,0) |- (sel.west);
+\draw[flow] (sel) -- (avg);
+\draw[flow] (avg) -- (studentsdb);
+\draw[flow] (avg.east) -- ++(7mm,0) |- (embstore.west);
+
+\draw[flow] (user2) -- (api2);
+\draw[flow] (api2) -- (prep2);
+\draw[flow] (prep2.east) -- ++(7mm,0) |- (det.west);
+\draw[flow] (emb.east) -- (match.west);
+\draw[flow] (match) -- (assign);
+\draw[flow] (assign) -- (annot);
+\draw[flow] (annot.west) -- (verify.east);
+\draw[flow] (verify.south) |- (logsdb.west);
+\draw[flow] (verify.east) |- (csvout.west);
+
+% Storage reads and auxiliary connections
+\draw[aux] (studentsdb.west) -- ++(-8mm,0) |- (match.east);
+\draw[aux] (embstore.west) -- ++(-8mm,0) |- (match.east);
+\draw[aux] (weights.south) -- (det.north);
+\draw[aux] (weights.south) -- (seg.north);
+\draw[aux] (weights.south) -- (emb.north);
+
+% User-facing output arrows
+\draw[flow] (annot.west) -- ++(-16mm,0) |- (user2.east);
+\draw[flow] (csvout.west) -- ++(-18mm,0) |- (user2.east);
+
+\end{tikzpicture}
+\end{document}
